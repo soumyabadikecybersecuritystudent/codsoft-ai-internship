@@ -1,0 +1,116 @@
+from flask import Flask, render_template_string, request
+from transformers import BlipProcessor, BlipForConditionalGeneration
+from PIL import Image
+import os
+
+app = Flask(__name__)
+
+UPLOAD_FOLDER = "static/uploads"
+os.makedirs(UPLOAD_FOLDER, exist_ok=True)
+
+processor = BlipProcessor.from_pretrained(
+    "Salesforce/blip-image-captioning-base"
+)
+
+model = BlipForConditionalGeneration.from_pretrained(
+    "Salesforce/blip-image-captioning-base"
+)
+
+HTML = """
+<!DOCTYPE html>
+<html>
+<head>
+<title>Image Captioning AI</title>
+<style>
+body{
+    font-family:Arial,sans-serif;
+    background:#f4f4f4;
+    text-align:center;
+    padding:40px;
+}
+.container{
+    max-width:700px;
+    margin:auto;
+    background:white;
+    padding:25px;
+    border-radius:10px;
+    box-shadow:0 0 10px rgba(0,0,0,0.2);
+}
+img{
+    max-width:400px;
+    margin-top:20px;
+    border-radius:10px;
+}
+button{
+    background:#4CAF50;
+    color:white;
+    border:none;
+    padding:10px 20px;
+    cursor:pointer;
+}
+</style>
+</head>
+<body>
+
+<div class="container">
+<h1>Image Captioning AI</h1>
+
+<form method="POST" enctype="multipart/form-data">
+<input type="file" name="image" required>
+<br><br>
+<button type="submit">Generate Caption</button>
+</form>
+
+{% if image %}
+<img src="{{ image }}">
+<h3>Caption:</h3>
+<p>{{ caption }}</p>
+{% endif %}
+</div>
+
+</body>
+</html>
+"""
+
+@app.route("/", methods=["GET", "POST"])
+def home():
+
+    image_path = None
+    caption = None
+
+    if request.method == "POST":
+
+        file = request.files["image"]
+
+        if file:
+            path = os.path.join(
+                UPLOAD_FOLDER,
+                file.filename
+            )
+
+            file.save(path)
+
+            image = Image.open(path).convert("RGB")
+
+            inputs = processor(
+                image,
+                return_tensors="pt"
+            )
+
+            output = model.generate(**inputs)
+
+            caption = processor.decode(
+                output[0],
+                skip_special_tokens=True
+            )
+
+            image_path = path
+
+    return render_template_string(
+        HTML,
+        image=image_path,
+        caption=caption
+    )
+
+if __name__ == "__main__":
+    app.run(debug=True)
